@@ -6,6 +6,10 @@
 }
 
 http://letsmoe.com {
+	# Every request arrives as http here; the header has what the visitor used.
+	@insecure header X-Forwarded-Proto http
+	redir @insecure https://{host}{uri} 308
+
 	root * /var/www/letsmoe.com
 	encode zstd gzip
 
@@ -32,6 +36,9 @@ http://letsmoe.com {
 	}
 
 	handle_errors 404 {
+		# Asked whether the page has changed, file_server would answer 404 without a body, and Cloudflare would cache that.
+		request_header -If-None-Match
+		request_header -If-Modified-Since
 		rewrite * /404.html
 		file_server {
 			precompressed br gzip
