@@ -1,0 +1,44 @@
+# The websites of this server behind a Cloudflare tunnel: `cloudflared` connects out to Cloudflare, so no port for the web is open.
+#
+#   docker network create edge                 # once; other stacks (Pathways) join it
+#   docker compose up -d                       # in /srv/edge, with the token in .env there
+#
+# The token is the GitHub secret TUNNEL_TOKEN; the workflow "Tunnel" writes it to that .env (set-tunnel-token).
+# The sites themselves stay plain files in /var/www, uploaded by GitHub Actions as before.
+name: edge
+
+x-service: &service
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  ulimits: { nofile: { soft: 65536, hard: 65536 } }
+  networks: [edge]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+services:
+  cloudflared:
+    <<: *service
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?the token of the tunnel, from the Cloudflare dashboard}
+    read_only: true
+    cap_drop: ["ALL"]
+    mem_limit: 512m
+
+  sites:
+    <<: *service
+    image: edge-sites
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM caddy:2
+        COPY Caddyfile /etc/caddy/Caddyfile
+    volumes:
+      - /var/www:/var/www:ro
+    mem_limit: 256m
+
+networks:
+  edge:
+    external: true

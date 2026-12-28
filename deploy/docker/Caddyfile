@@ -1,0 +1,65 @@
+# The sites behind the tunnel (compose.yaml). Plain http: Cloudflare does TLS, and the tunnel is encrypted.
+# Same rules as deploy/Caddyfile here and the Caddyfile of playingwithclouds.dev, which served them without Docker.
+{
+	admin off
+	auto_https off
+}
+
+http://letsmoe.com {
+	root * /var/www/letsmoe.com
+	encode zstd gzip
+
+	# Journey photos, videos and the GPS track are gitignored, so they are not part of the build.
+	# `make upload-journey` puts them here, where a deploy's `rsync --delete` can't remove them.
+	@journeyMedia path_regexp ^/journey/(\d+/|route\.json$)
+	handle @journeyMedia {
+		root * /var/www/letsmoe.com-journey
+		file_server
+	}
+
+	# The CMS is a static page in build/admin/.
+	redir /admin /admin/
+
+	@immutable path /_app/immutable/*
+	header @immutable Cache-Control "public, max-age=31536000, immutable"
+
+	handle {
+		# Prerendered pages are written as /blog/laos.html, linked as /blog/laos.
+		try_files {path} {path}.html {path}/index.html
+		file_server {
+			precompressed br gzip
+		}
+	}
+
+	handle_errors 404 {
+		rewrite * /404.html
+		file_server {
+			precompressed br gzip
+		}
+	}
+}
+
+http://www.letsmoe.com, http://moritz-utcke.com, http://www.moritz-utcke.com {
+	redir https://letsmoe.com{uri} permanent
+}
+
+http://playingwithclouds.dev {
+	root * /var/www/playingwithclouds/build
+	try_files {path} {path}.html {path}/index.html
+	file_server
+
+	@legal path_regexp ^/privacy(\.html)?$
+	@legalBots {
+		path_regexp ^/privacy(\.html)?$
+		header_regexp User-Agent (?i)(GPTBot|ChatGPT-User|OAI-SearchBot|ClaudeBot|Claude-Web|anthropic-ai|CCBot|PerplexityBot|Bytespider|meta-externalagent|cohere|Diffbot|Amazonbot|ImagesiftBot|Timpibot|YouBot|ia_archiver|archive\.org_bot|Wayback)
+	}
+	respond @legalBots 403
+	header @legal X-Robots-Tag "noindex, nofollow, noarchive, nosnippet, noimageindex"
+	header @legal Cache-Control "no-store"
+
+	header /_app/immutable/* Cache-Control "public, max-age=31536000, immutable"
+}
+
+http://www.playingwithclouds.dev {
+	redir https://playingwithclouds.dev{uri} permanent
+}

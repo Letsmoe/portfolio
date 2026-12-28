@@ -1,0 +1,20 @@
+#!/bin/sh
+# Takes the token of the Cloudflare tunnel from standard input, keeps it in /srv/edge/.env and starts the tunnel with it.
+# Installed as /usr/local/sbin/set-tunnel-token, owned by root. The user `deploy` may run this one command as root (sudoers),
+# which .github/workflows/tunnel.yml does; access to Docker itself would make `deploy` root.
+set -eu
+
+IFS= read -r token || true
+case "$token" in
+	"" | *[!A-Za-z0-9+/=_-]*)
+		echo "That is not a tunnel token" >&2
+		exit 1
+		;;
+esac
+
+umask 077
+printf 'TUNNEL_TOKEN=%s\n' "$token" > /srv/edge/.env.new
+mv /srv/edge/.env.new /srv/edge/.env
+
+cd /srv/edge
+docker compose up -d cloudflared

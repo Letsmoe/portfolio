@@ -22,6 +22,24 @@ to the server, where Caddy serves it and handles HTTPS. The server needs no Node
    `/etc/caddy/sites/letsmoe.com.caddy` and run `sudo systemctl reload caddy`.
 6. Upload the journey photos from your machine: `make upload-journey`.
 
+## Behind a Cloudflare tunnel, in Docker
+
+`deploy/docker` serves the same files without an open port: `cloudflared` connects out to Cloudflare and passes the requests to a
+Caddy container. The upload by GitHub Actions stays the same.
+
+1. On the server: `sudo apt install docker.io docker-compose-v2` and `sudo docker network create edge`.
+2. Copy `compose.yaml` and `Caddyfile` from `deploy/docker` to `/srv/edge`, and `set-tunnel-token` to `/usr/local/sbin`
+   (`sudo install -o root -g root -m 755`).
+3. Let CI set the token, and nothing else, as root. In `/etc/sudoers.d/tunnel-token`:
+
+   ```
+   deploy ALL=(root) NOPASSWD: /usr/local/sbin/set-tunnel-token ""
+   ```
+
+4. Start the sites: `cd /srv/edge && sudo TUNNEL_TOKEN=unset docker compose up -d --build sites`.
+5. Create the tunnel in the Cloudflare dashboard, save its token as the GitHub secret `TUNNEL_TOKEN` and run the workflow "Tunnel".
+6. In the tunnel's settings, send each host name to `http://sites:80`.
+
 ## GitHub secrets
 
 Under Settings, then Secrets and variables, then Actions:
@@ -33,5 +51,6 @@ Under Settings, then Secrets and variables, then Actions:
 | `DEPLOY_PORT`        | The SSH port; leave it unset for 22                         |
 | `DEPLOY_SSH_KEY`     | The contents of the private key `letsmoe-deploy`            |
 | `DEPLOY_KNOWN_HOSTS` | The output of `ssh-keyscan -p <port> <host>`                |
+| `TUNNEL_TOKEN`       | The token of the Cloudflare tunnel                          |
 
 The old `SERVER_HOST`, `SERVER_USER` and `SERVER_PASSWORD` secrets are no longer used.
